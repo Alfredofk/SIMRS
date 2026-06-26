@@ -1,0 +1,1180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Poli {
+  id          String   @id @default(cuid())
+  nama_poli   String
+  kode_poli   String   @unique
+  deskripsi   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  dokters     Dokter[]
+  antreans    Antrean[]
+  permintaanBarangs PermintaanBarang[]
+  permintaanMedises PermintaanMedis[]
+}
+
+model Dokter {
+  id           String   @id @default(cuid())
+  nama         String
+  sip          String   @unique
+  spesialisasi String
+  id_poli      String
+  jadwal       String? // Format JSON atau String hari/jam praktik
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  poli         Poli     @relation(fields: [id_poli], references: [id])
+  antreans     Antrean[]
+  rekamMedis   RekamMedis[]
+  user         User?
+  pegawai      Pegawai?
+  admisiRanaps AdmisiRanap[]
+  permintaanPenunjangs PermintaanPenunjang[]
+  jadwalPrakteks  JadwalPraktek[]
+  operasiOperator Operasi[]             @relation("OperatorRelation")
+  operasiAnestesi Operasi[]             @relation("AnestesiRelation")
+  operasiAnak     Operasi[]             @relation("AnakRelation")
+  rujukans        Rujukan[]
+}
+
+model Pasien {
+  id               String   @id @default(cuid())
+  no_rekam_medis   String   @unique
+  nik              String   @unique
+  nama             String
+  tgl_lahir        DateTime
+  alamat           String?
+  no_telp          String?
+  no_kartu_bpjs    String?  @unique
+  status_bpjs      String?  // AKTIF, TIDAK_AKTIF, etc.
+  afiliasi         String?  // UMUM, TNI_AD, TNI_AL, TNI_AU, POLRI, PNS_MILITER
+  pangkat          String?
+  satuan           String?
+  nrp_nip          String?
+  hubungan_afiliasi String? // DIRI_SENDIRI, ISTRI, SUAMI, ANAK, ORANG_TUA, PENSIUNAN
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  antreans         Antrean[]
+  rekamMedis       RekamMedis[]
+  admisiRanaps     AdmisiRanap[]
+  permintaanPenunjangs PermintaanPenunjang[]
+  operasis         Operasi[]
+  rujukans         Rujukan[]
+  kelahiransSebagaiIbu KelahiranBayi[]  @relation("IbuRelation")
+  meninggalRecord      PasienMeninggal?
+  triages              TriageUgd[]
+  donorDarahs          DonorDarah[]
+  penyerahanDarahs     PenyerahanDarah[]
+  anggotaPerpustakaan  AnggotaPerpustakaan?
+}
+
+model Antrean {
+  id           String   @id @default(cuid())
+  id_pasien    String
+  id_poli      String
+  id_dokter    String
+  no_antrean   Int
+  tanggal      DateTime @default(now())
+  status       String   @default("MENUNGGU") // MENUNGGU, DIPANGGIL, SELESAI, BATAL
+  pembiayaan   String   @default("UMUM")     // UMUM, BPJS
+  no_sep       String?  @unique
+  no_rujukan   String?
+  tipe_registrasi String   @default("WALK_IN") // WALK_IN, BOOKING
+  jenis_pelayanan String   @default("RALAN")   // RALAN, IGD
+  tgl_booking     DateTime?
+  triage_level    String?                      // MERAH, KUNING, HIJAU, HITAM
+  triage_skrining String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  pasien       Pasien   @relation(fields: [id_pasien], references: [id])
+  poli         Poli     @relation(fields: [id_poli], references: [id])
+  dokter       Dokter   @relation(fields: [id_dokter], references: [id])
+  rekamMedis   RekamMedis?
+  permintaanPenunjangs PermintaanPenunjang[]
+  operasis     Operasi[]
+  rujukans     Rujukan[]
+  triageRecord TriageUgd?
+}
+
+model RekamMedis {
+  id              String   @id @default(cuid())
+  id_pasien       String
+  id_antrean      String   @unique // 1 antrean = 1 rekam medis
+  id_dokter       String
+  keluhan         String   @db.Text
+  tensi_darah     String?
+  suhu_tubuh      Float?
+  berat_badan     Float?
+  diagnosa        String   @db.Text
+  tindakan        String?  @db.Text
+  catatan         String?  @db.Text
+  kode_icd10      String?
+  kode_icd9       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pasien          Pasien   @relation(fields: [id_pasien], references: [id])
+  antrean         Antrean  @relation(fields: [id_antrean], references: [id])
+  dokter          Dokter   @relation(fields: [id_dokter], references: [id])
+  icd10           Icd10?   @relation(fields: [kode_icd10], references: [kode])
+  icd9            Icd9?    @relation(fields: [kode_icd9], references: [kode])
+  tagihan         Tagihan?
+  resepItems      ResepItem[]
+}
+
+model ResepItem {
+  id              String   @id @default(cuid())
+  id_rekam_medis  String
+  id_obat         String?
+  jumlah          Int      @default(1)
+  aturan_pakai    String?  // Contoh: 3x1 setelah makan
+  is_racikan      Boolean  @default(false)
+  nama_racikan    String?
+  
+  rekamMedis      RekamMedis @relation(fields: [id_rekam_medis], references: [id])
+  obat            Obat?      @relation(fields: [id_obat], references: [id])
+  racikanItems    RacikanItem[]
+}
+
+model Obat {
+  id            String   @id @default(cuid())
+  kode_obat     String   @unique
+  nama_obat     String
+  harga         Float
+  stok          Int
+  stok_minimal  Int      @default(10)
+  jenis         String   @default("OBAT") // OBAT, BHP, ALKES
+  no_batch      String?
+  tgl_kadaluarsa DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  resepItems    ResepItem[]
+  racikanItems  RacikanItem[]
+  logs          LogInventori[]
+  permintaanItems PermintaanMedisItem[]
+  pengadaanItems  PengadaanMedisItem[]
+  opnameItems     OpnameMedisItem[]
+  bhpTransfusis   BhpTransfusi[]
+}
+
+model RacikanItem {
+  id            String   @id @default(cuid())
+  id_resep_item String
+  id_obat       String
+  jumlah        Int      @default(1)
+  
+  resepItem     ResepItem @relation(fields: [id_resep_item], references: [id], onDelete: Cascade)
+  obat          Obat      @relation(fields: [id_obat], references: [id])
+}
+
+model LogInventori {
+  id            String   @id @default(cuid())
+  id_obat       String
+  perubahan     Int      // Positif untuk stok masuk, Negatif untuk stok keluar
+  keterangan    String?  // Contoh: "Resep Pasien A", "Input Stok Baru"
+  jenis_mutasi  String?  // Contoh: "PENGADAAN", "PERMINTAAN_RUANGAN", "OPNAME", "RESEP", "MASUK", "KELUAR"
+  petugas_nama  String?  // Nama petugas yang memicu mutasi
+  createdAt     DateTime @default(now())
+
+  obat          Obat     @relation(fields: [id_obat], references: [id])
+}
+
+model Tagihan {
+  id              String   @id @default(cuid())
+  id_rekam_medis  String   @unique
+  biaya_periksa   Float    @default(50000) // Default biaya konsultasi poli umum
+  biaya_obat      Float    @default(0)
+  biaya_penunjang Float    @default(0)
+  biaya_operasi   Float    @default(0)
+  total_biaya     Float    @default(50000)
+  status          String   @default("BELUM_DIBAYAR") // BELUM_DIBAYAR, LUNAS
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  rekamMedis      RekamMedis @relation(fields: [id_rekam_medis], references: [id])
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  nama      String
+  role      Role     @default(ADMIN)
+  id_dokter String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  dokter    Dokter?  @relation(fields: [id_dokter], references: [id])
+  pegawai   Pegawai?
+}
+
+enum Role {
+  ADMIN
+  PENDAFTARAN
+  DOKTER
+  FARMASI
+  KASIR
+}
+
+model Icd10 {
+  id           String        @id @default(cuid())
+  kode         String        @unique
+  deskripsi    String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  
+  rekamMedis   RekamMedis[]
+  admisiRanaps AdmisiRanap[]
+}
+
+model Icd9 {
+  id          String   @id @default(cuid())
+  kode        String   @unique
+  deskripsi   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  rekamMedis  RekamMedis[]
+  tindakanRanaps TindakanRanap[]
+}
+
+model BarangNonMedis {
+  id            String   @id @default(cuid())
+  kode_barang   String   @unique
+  nama_barang   String
+  kategori      String   // e.g., "ATK", "LINEN", "SARPRAS", "DAPUR", "KEBERSIHAN"
+  stok          Int      @default(0)
+  stok_minimal  Int      @default(5)
+  satuan        String   // e.g., "Pcs", "Rim", "Box", "Meter"
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  logs              LogBarangNonMedis[]
+  permintaanItems   PermintaanBarangItem[]
+  pengadaanItems    PengadaanBarangItem[]
+  opnameItems       OpnameBarangNonMedisItem[]
+}
+
+model LogBarangNonMedis {
+  id            String   @id @default(cuid())
+  id_barang     String
+  perubahan     Int      // Positif untuk stok masuk, Negatif untuk stok keluar
+  keterangan    String?  // e.g., "Pengadaan PO-...", "Permintaan Poli..."
+  createdAt     DateTime @default(now())
+
+  barang        BarangNonMedis @relation(fields: [id_barang], references: [id], onDelete: Cascade)
+}
+
+model PermintaanBarang {
+  id               String   @id @default(cuid())
+  nomor_permintaan String   @unique
+  id_poli          String?
+  unit_peminta     String   // e.g., "Poli Umum", "Dapur", "Keuangan"
+  status           String   @default("PENDING") // PENDING, DISETUJUI, DITOLAK
+  peminta_nama     String
+  catatan          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  poli             Poli?    @relation(fields: [id_poli], references: [id])
+  items            PermintaanBarangItem[]
+}
+
+model PermintaanBarangItem {
+  id               String   @id @default(cuid())
+  id_permintaan    String
+  id_barang        String
+  jumlah           Int
+  jumlah_disetujui Int      @default(0)
+
+  permintaan       PermintaanBarang @relation(fields: [id_permintaan], references: [id], onDelete: Cascade)
+  barang           BarangNonMedis   @relation(fields: [id_barang], references: [id])
+}
+
+model PengadaanBarang {
+  id               String   @id @default(cuid())
+  nomor_pengadaan  String   @unique
+  supplier         String
+  status           String   @default("DRAFT") // DRAFT, DIKIRIM, SELESAI, BATAL
+  tgl_pengadaan    DateTime @default(now())
+  catatan          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  items            PengadaanBarangItem[]
+}
+
+model PengadaanBarangItem {
+  id               String   @id @default(cuid())
+  id_pengadaan     String
+  id_barang        String
+  jumlah           Int
+  harga_satuan     Float
+
+  pengadaan        PengadaanBarang @relation(fields: [id_pengadaan], references: [id], onDelete: Cascade)
+  barang           BarangNonMedis  @relation(fields: [id_barang], references: [id])
+}
+
+model OpnameBarangNonMedis {
+  id            String   @id @default(cuid())
+  nomor_opname  String   @unique
+  status        String   @default("DRAFT") // DRAFT, SELESAI
+  petugas_nama  String
+  catatan       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items         OpnameBarangNonMedisItem[]
+}
+
+model OpnameBarangNonMedisItem {
+  id            String   @id @default(cuid())
+  id_opname     String
+  id_barang     String
+  stok_sistem   Int
+  stok_fisik    Int
+  selisih       Int      // stok_fisik - stok_sistem
+  keterangan    String?
+
+  opname        OpnameBarangNonMedis @relation(fields: [id_opname], references: [id], onDelete: Cascade)
+  barang        BarangNonMedis       @relation(fields: [id_barang], references: [id])
+}
+
+model PermintaanMedis {
+  id               String   @id @default(cuid())
+  nomor_permintaan String   @unique
+  id_poli          String?
+  unit_peminta     String   // e.g., "Poli Gigi", "UGD", "Rawat Inap A"
+  status           String   @default("PENDING") // PENDING, DISETUJUI, DITOLAK
+  peminta_nama     String
+  catatan          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  poli             Poli?    @relation(fields: [id_poli], references: [id])
+  items            PermintaanMedisItem[]
+}
+
+model PermintaanMedisItem {
+  id               String   @id @default(cuid())
+  id_permintaan    String
+  id_obat          String
+  jumlah           Int
+  jumlah_disetujui Int      @default(0)
+
+  permintaan       PermintaanMedis @relation(fields: [id_permintaan], references: [id], onDelete: Cascade)
+  obat             Obat            @relation(fields: [id_obat], references: [id])
+}
+
+model PengadaanMedis {
+  id               String   @id @default(cuid())
+  nomor_pengadaan  String   @unique
+  supplier         String
+  status           String   @default("DRAFT") // DRAFT, DIKIRIM, SELESAI, BATAL
+  tgl_pengadaan    DateTime @default(now())
+  catatan          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  items            PengadaanMedisItem[]
+}
+
+model PengadaanMedisItem {
+  id               String   @id @default(cuid())
+  id_pengadaan     String
+  id_obat          String
+  jumlah           Int
+  harga_satuan     Float
+
+  pengadaan        PengadaanMedis @relation(fields: [id_pengadaan], references: [id], onDelete: Cascade)
+  obat             Obat           @relation(fields: [id_obat], references: [id])
+}
+
+model OpnameMedis {
+  id            String   @id @default(cuid())
+  nomor_opname  String   @unique
+  status        String   @default("DRAFT") // DRAFT, SELESAI
+  petugas_nama  String
+  catatan       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items         OpnameMedisItem[]
+}
+
+model OpnameMedisItem {
+  id            String   @id @default(cuid())
+  id_opname     String
+  id_obat       String
+  stok_sistem   Int
+  stok_fisik    Int
+  selisih       Int      // stok_fisik - stok_sistem
+  keterangan    String?
+
+  opname        OpnameMedis @relation(fields: [id_opname], references: [id], onDelete: Cascade)
+  obat          Obat        @relation(fields: [id_obat], references: [id])
+}
+
+model Pegawai {
+  id                 String   @id @default(cuid())
+  nik                String   @unique
+  nama               String
+  jabatan            String   // e.g. "DOKTER", "PERAWAT", "ADMINISTRASI", "FARMASI", "KASIR", "K3_OFFICER"
+  status_kepegawaian String   // e.g. "TETAP", "KONTRAK", "PNS"
+  gaji_pokok         Float
+  tunjangan_jabatan  Float
+  tunjangan_makan    Float    @default(0)
+  tgl_masuk          DateTime @default(now())
+  id_user            String?  @unique
+  id_dokter          String?  @unique
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User?    @relation(fields: [id_user], references: [id], onDelete: SetNull)
+  dokter             Dokter?  @relation(fields: [id_dokter], references: [id], onDelete: SetNull)
+  presensis          PresensiPegawai[]
+  slipGajis          SlipGaji[]
+  mcus               McuPegawai[]
+  insidens           LaporanInsidenK3[]
+  anggotaPerpustakaan AnggotaPerpustakaan?
+}
+
+model PresensiPegawai {
+  id            String   @id @default(cuid())
+  id_pegawai    String
+  tanggal       DateTime // Date component only
+  jam_masuk     DateTime?
+  jam_pulang    DateTime?
+  status        String   @default("HADIR") // HADIR, TERLAMBAT, SAKIT, IZIN, ALPA
+  metode        String   @default("SIDIK_JARI_IOT") // SIDIK_JARI_IOT, MANUAL
+  catatan       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  pegawai       Pegawai  @relation(fields: [id_pegawai], references: [id], onDelete: Cascade)
+
+  @@unique([id_pegawai, tanggal])
+}
+
+model SlipGaji {
+  id                  String   @id @default(cuid())
+  id_pegawai          String
+  periode             String   // e.g. "06-2026"
+  gaji_pokok          Float
+  tunjangan_jabatan   Float
+  tunjangan_kehadiran Float
+  potongan_alpa       Float
+  total_diterima      Float
+  status              String   @default("PENDING") // PENDING, LUNAS
+  tgl_transfer        DateTime?
+  catatan             String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  pegawai             Pegawai  @relation(fields: [id_pegawai], references: [id], onDelete: Cascade)
+
+  @@unique([id_pegawai, periode])
+}
+
+model McuPegawai {
+  id                String   @id @default(cuid())
+  id_pegawai        String
+  tgl_pemeriksaan   DateTime @default(now())
+  tensi_darah       String
+  berat_badan       Float
+  tinggi_badan      Float
+  kadar_gula        Float?
+  kolesterol        Float?
+  kesimpulan        String   // FIT, FIT_WITH_NOTE, UNFIT
+  catatan_medis     String?
+  petugas_pemeriksa String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  pegawai           Pegawai  @relation(fields: [id_pegawai], references: [id], onDelete: Cascade)
+}
+
+model LaporanInsidenK3 {
+  id                  String   @id @default(cuid())
+  id_pegawai_terlibat String
+  tgl_kejadian        DateTime @default(now())
+  lokasi              String
+  deskripsi           String   @db.Text
+  tingkat_bahaya      String   // HIJAU, KUNING, MERAH
+  tindakan_segera     String?  @db.Text
+  status              String   @default("PENDING") // PENDING, INVESTIGASI, SELESAI
+  pelapor_nama        String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  pegawai             Pegawai  @relation(fields: [id_pegawai_terlibat], references: [id], onDelete: Cascade)
+}
+
+model InventarisAset {
+  id            String   @id @default(cuid())
+  kode_aset     String   @unique
+  nama_barang   String
+  kategori      String   // e.g. MEDIS, ELEKTRONIK, MEBEL, KENDARAAN, LAINNYA
+  merk          String?
+  nomor_seri    String?
+  lokasi_awal   String
+  tanggal_beli  DateTime @default(now())
+  harga_beli    Float
+  kondisi       String   // e.g. BAIK, RUSAK_RINGAN, RUSAK_BERAT
+  status        String   @default("AKTIF") // e.g. AKTIF, DIPINJAM, SERVICE, DISKUALIFIKASI
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sirkulasis    SirkulasiAset[]
+  sterilisasis  CssdSterilisasi[]
+}
+
+model SirkulasiAset {
+  id              String   @id @default(cuid())
+  id_aset         String
+  tanggal         DateTime @default(now())
+  tipe            String   // e.g. MUTASI, PINJAM, KEMBALI, SERVICE
+  lokasi_asal     String
+  lokasi_tujuan   String
+  catatan         String?
+  petugas_nama    String
+  createdAt       DateTime @default(now())
+
+  aset            InventarisAset @relation(fields: [id_aset], references: [id], onDelete: Cascade)
+}
+
+model PengajuanAset {
+  id               String   @id @default(cuid())
+  nomor_pengajuan  String   @unique
+  nama_barang      String
+  jumlah           Int
+  estimasi_harga   Float
+  unit_peminta     String
+  status           String   @default("PENDING") // PENDING, DISETUJUI, DITOLAK
+  tgl_pengajuan    DateTime @default(now())
+  peminta_nama     String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model CssdSterilisasi {
+  id                String   @id @default(cuid())
+  nomor_sterilisasi String   @unique
+  nama_instrumen    String
+  id_aset           String?
+  tgl_sterilisasi   DateTime @default(now())
+  metode            String   // e.g. AUTOCLAVE, ETHYLENE_OXIDE, KIMIA
+  status            String   @default("STERIL") // STERIL, KADALUARSA
+  tgl_kadaluarsa    DateTime
+  operator_nama     String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  aset              InventarisAset? @relation(fields: [id_aset], references: [id], onDelete: SetNull)
+}
+
+model KontrolAir {
+  id                String   @id @default(cuid())
+  tanggal           DateTime @unique // Date component only
+  meter_awal_pdam   Float
+  meter_akhir_pdam  Float
+  meter_awal_tanah  Float
+  meter_akhir_tanah Float
+  konsumsi_pdam     Float
+  konsumsi_tanah    Float
+  petugas_nama      String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model LimbahPadat {
+  id            String   @id @default(cuid())
+  tanggal       DateTime
+  jenis_limbah  String   // e.g. MEDIS_B3, NON_MEDIS
+  berat_kg      Float
+  vendor_tujuan String
+  no_manifes    String?
+  petugas_nama  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model MutuAirLimbah {
+  id           String   @id @default(cuid())
+  tanggal      DateTime @unique // Date component only
+  ph           Float
+  bod_mg_l     Float
+  cod_mg_l     Float
+  tss_mg_l     Float
+  status       String   // e.g. MEMENUHI, TIDAK_MEMENUHI
+  petugas_nama String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model PestKontrol {
+  id           String   @id @default(cuid())
+  tanggal      DateTime
+  lokasi       String
+  jenis_hama   String   // e.g. TIKUS, KECOA, NYAMUK, RAYAP, LALAT
+  tindakan     String
+  petugas_nama String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Kamar {
+  id             String   @id @default(cuid())
+  nama_kamar     String
+  kelas          String   // VIP, KELAS_1, KELAS_2, KELAS_3
+  tarif_per_hari Float
+  total_bed      Int
+  bed_terisi     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  admisiRanaps   AdmisiRanap[]
+}
+
+model AdmisiRanap {
+  id             String   @id @default(cuid())
+  no_admisi      String   @unique
+  id_pasien      String
+  id_kamar       String
+  id_dokter_dpjp String
+  tgl_masuk      DateTime @default(now())
+  tgl_keluar     DateTime?
+  status         String   @default("RAWAT") // RAWAT, DISCHARGE, BATAL
+  diagnosa       String?  @db.Text
+  kode_icd10     String?
+  cara_keluar    String?  @default("SEMBUH") // SEMBUH, DIRUJUK, MENINGGAL, APS
+  hai_vap        Boolean  @default(false)
+  hai_iad        Boolean  @default(false)
+  hai_ilo        Boolean  @default(false)
+  hai_isk        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  pasien         Pasien   @relation(fields: [id_pasien], references: [id])
+  kamar          Kamar    @relation(fields: [id_kamar], references: [id])
+  dokter         Dokter   @relation(fields: [id_dokter_dpjp], references: [id])
+  icd10          Icd10?   @relation(fields: [kode_icd10], references: [kode], onDelete: SetNull)
+  tindakans      TindakanRanap[]
+  deposits       DepositRanap[]
+  tagihanRanap   TagihanRanap?
+  permintaanPenunjangs PermintaanPenunjang[]
+  operasis       Operasi[]
+  rujukans       Rujukan[]
+  diets          DietPasien[]
+}
+
+model TindakanRanap {
+  id            String   @id @default(cuid())
+  id_admisi     String
+  kode_icd9     String?
+  nama_tindakan String
+  biaya         Float
+  tanggal       DateTime @default(now())
+  petugas_nama  String
+  createdAt     DateTime @default(now())
+  kategori      String   @default("TINDAKAN") // TINDAKAN, OBAT, BHP
+
+  admisi        AdmisiRanap @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+  icd9          Icd9?       @relation(fields: [kode_icd9], references: [kode], onDelete: SetNull)
+}
+
+model DepositRanap {
+  id           String   @id @default(cuid())
+  id_admisi    String
+  tanggal      DateTime @default(now())
+  jumlah       Float
+  petugas_nama String
+  createdAt    DateTime @default(now())
+
+  admisi       AdmisiRanap @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+}
+
+model TagihanRanap {
+  id                  String   @id @default(cuid())
+  id_admisi           String   @unique
+  biaya_kamar         Float
+  biaya_tindakan      Float
+  biaya_obat          Float    @default(0)
+  biaya_penunjang     Float    @default(0)
+  biaya_operasi       Float    @default(0)
+  total_deposit       Float
+  total_tagihan       Float
+  net_tagihan         Float
+  status              String   @default("BELUM_DIBAYAR") // BELUM_DIBAYAR, LUNAS
+  tgl_bayar           DateTime?
+  petugas_kasir       String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  admisi              AdmisiRanap @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+}
+
+model PermintaanPenunjang {
+  id              String   @id @default(cuid())
+  jenis           String   // LABORATORIUM, RADIOLOGI
+  id_pasien       String
+  id_dokter       String
+  id_antrean      String?
+  id_admisi       String?
+  status          String   @default("PENDING") // PENDING, SELESAI, BATAL
+  catatan         String?
+  petugas_nama    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pasien          Pasien   @relation(fields: [id_pasien], references: [id], onDelete: Cascade)
+  dokter          Dokter   @relation(fields: [id_dokter], references: [id], onDelete: Cascade)
+  antrean         Antrean? @relation(fields: [id_antrean], references: [id], onDelete: SetNull)
+  admisi          AdmisiRanap? @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+  items           PermintaanPenunjangItem[]
+}
+
+model PermintaanPenunjangItem {
+  id                  String   @id @default(cuid())
+  id_permintaan       String
+  nama_pemeriksaan    String
+  tarif               Float
+  nilai_rujukan       String?
+  satuan              String?
+  hasil_nilai         String?
+  hasil_kesimpulan    String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  permintaan          PermintaanPenunjang @relation(fields: [id_permintaan], references: [id], onDelete: Cascade)
+}
+
+model JadwalPraktek {
+  id          String   @id @default(cuid())
+  id_dokter   String
+  hari        String   // e.g. SENIN, SELASA, RABU, KAMIS, JUMAT, SABTU, MINGGU
+  jam_mulai   String   // e.g. "08:00"
+  jam_selesai String   // e.g. "14:00"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dokter      Dokter   @relation(fields: [id_dokter], references: [id], onDelete: Cascade)
+}
+
+model Operasi {
+  id                 String   @id @default(cuid())
+  no_operasi         String   @unique
+  jenis              String   // OPERASI, VK
+  id_pasien          String
+  id_dokter_operator String
+  id_dokter_anestesi String?
+  id_dokter_anak     String?  // for VK
+  nama_tindakan      String
+  tgl_rencana        DateTime
+  tgl_realisasi      DateTime?
+  status             String   @default("PENDING") // PENDING, SELESAI, BATAL
+  biaya_operasi      Float    @default(0)
+  biaya_anestesi     Float    @default(0)
+  biaya_sewa_ok      Float    @default(0)
+  total_biaya        Float    @default(0)
+  catatan            String?  @db.Text
+  hasil_kesimpulan   String?  @db.Text
+  petugas_nama       String?
+  id_antrean         String?
+  id_admisi          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  pasien             Pasien   @relation(fields: [id_pasien], references: [id], onDelete: Cascade)
+  dokterOperator     Dokter   @relation("OperatorRelation", fields: [id_dokter_operator], references: [id], onDelete: Cascade)
+  dokterAnestesi     Dokter?  @relation("AnestesiRelation", fields: [id_dokter_anestesi], references: [id], onDelete: SetNull)
+  dokterAnak         Dokter?  @relation("AnakRelation", fields: [id_dokter_anak], references: [id], onDelete: SetNull)
+  antrean            Antrean? @relation(fields: [id_antrean], references: [id], onDelete: SetNull)
+  admisi             AdmisiRanap? @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+}
+
+model Rujukan {
+  id                 String   @id @default(cuid())
+  jenis              String   // MASUK, KELUAR
+  id_pasien          String
+  id_dokter          String   // pengirim / penerima
+  no_rujukan         String   @unique
+  faskes_asal_tujuan String   // faskes asal (jika MASUK) atau tujuan (jika KELUAR)
+  diagnosa           String
+  tgl_rujukan        DateTime
+  catatan            String?  @db.Text
+  id_antrean         String?
+  id_admisi          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  pasien             Pasien   @relation(fields: [id_pasien], references: [id], onDelete: Cascade)
+  dokter             Dokter   @relation(fields: [id_dokter], references: [id], onDelete: Cascade)
+  antrean            Antrean? @relation(fields: [id_antrean], references: [id], onDelete: SetNull)
+  admisi             AdmisiRanap? @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+}
+
+model DietPasien {
+  id           String   @id @default(cuid())
+  id_admisi    String
+  tgl_diet     DateTime // Date part only
+  pagi         String?  // e.g. Bubur Saring, Diet Jantung
+  siang        String?
+  malam        String?
+  catatan      String?  @db.Text
+  petugas_nama String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  admisi       AdmisiRanap @relation(fields: [id_admisi], references: [id], onDelete: Cascade)
+
+  @@unique([id_admisi, tgl_diet])
+}
+
+model TarifLayanan {
+  id        String   @id @default(cuid())
+  kategori  String   // RALAN, RANAP, LABORATORIUM, RADIOLOGI, OPERASI
+  nama      String
+  tarif     Float
+  rujukan   String?  // Untuk lab
+  satuan    String?  // Untuk lab
+  deskripsi String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AkunRekening {
+  id          String   @id @default(cuid())
+  kode        String   @unique // e.g. "101", "102", "401", "501"
+  nama        String
+  kategori    String   // ASET, KEWAJIBAN, EKUITAS, PENDAPATAN, BEBAN
+  saldo_awal  Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  jurnalItems JurnalItem[]
+  pengeluaransBayar PengeluaranHarian[] @relation("AkunBayar")
+  pengeluaransBeban PengeluaranHarian[] @relation("AkunBeban")
+  pemasukansTerima   PemasukanLain[]     @relation("AkunTerima")
+  pemasukansPendapatan PemasukanLain[]   @relation("AkunPendapatan")
+}
+
+model JurnalKeuangan {
+  id           String   @id @default(cuid())
+  nomor_jurnal String   @unique // e.g. "JR-2026-0001"
+  tanggal      DateTime
+  keterangan   String
+  tipe         String   // RALAN, RANAP, PENGELUARAN, PEMASUKAN_LAIN, UMUM
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items        JurnalItem[]
+}
+
+model JurnalItem {
+  id           String   @id @default(cuid())
+  id_jurnal    String
+  id_akun      String
+  debit        Float    @default(0)
+  kredit       Float    @default(0)
+
+  jurnal       JurnalKeuangan @relation(fields: [id_jurnal], references: [id], onDelete: Cascade)
+  akun         AkunRekening   @relation(fields: [id_akun], references: [id], onDelete: Cascade)
+}
+
+model PengeluaranHarian {
+  id              String   @id @default(cuid())
+  nomor_transaksi String   @unique // e.g. "EXP-2026-0001"
+  tanggal         DateTime
+  kategori        String   // ATK, GAJI, LISTRIK, LAINNYA
+  jumlah          Float
+  keterangan      String
+  id_akun_bayar   String
+  id_akun_beban   String
+  petugas_nama    String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  akunBayar       AkunRekening @relation("AkunBayar", fields: [id_akun_bayar], references: [id])
+  akunBeban       AkunRekening @relation("AkunBeban", fields: [id_akun_beban], references: [id])
+}
+
+model PemasukanLain {
+  id                 String   @id @default(cuid())
+  nomor_transaksi    String   @unique // e.g. "REV-2026-0001"
+  tanggal            DateTime
+  sumber             String   // e.g. Kantin, Parkir
+  jumlah             Float
+  keterangan         String
+  id_akun_terima     String
+  id_akun_pendapatan String
+  petugas_nama       String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  akunTerima         AkunRekening @relation("AkunTerima", fields: [id_akun_terima], references: [id])
+  akunPendapatan     AkunRekening @relation("AkunPendapatan", fields: [id_akun_pendapatan], references: [id])
+}
+
+model KelahiranBayi {
+  id                  String   @id @default(cuid())
+  no_rekam_medis_bayi String?  @unique
+  nama_bayi           String
+  tgl_lahir           DateTime
+  jenis_kelamin       String   // LAKI_LAKI, PEREMPUAN
+  berat_badan_gram    Float
+  tinggi_badan_cm     Float
+  apgar_score         String?
+  id_pasien_ibu       String
+  nama_ayah           String?
+  penolong_persalinan String
+  cara_persalinan     String   // NORMAL, CAESAR, VACUUM, LAINNYA
+  catatan             String?  @db.Text
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  ibu                 Pasien   @relation("IbuRelation", fields: [id_pasien_ibu], references: [id], onDelete: Cascade)
+}
+
+model PasienMeninggal {
+  id                String   @id @default(cuid())
+  id_pasien         String   @unique
+  tgl_meninggal     DateTime
+  penyebab_kematian String
+  dokter_pemeriksa  String
+  no_surat_kematian String?
+  catatan           String?  @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  pasien            Pasien   @relation(fields: [id_pasien], references: [id], onDelete: Cascade)
+}
+
+model TriageUgd {
+  id                String   @id @default(cuid())
+  id_pasien         String
+  id_antrean        String?  @unique
+  triage_level      String   // MERAH, KUNING, HIJAU, HITAM
+  tgl_triage        DateTime @default(now())
+  keluhan_utama     String   @db.Text
+  tensi_darah       String?
+  suhu_tubuh        Float?
+  nadi_rate         Int?
+  respirasi_rate    Int?
+  saturasi_oksigen  Float?
+  kesadaran         String?  // GCS, COMPOS_MENTIS, etc.
+  skrining_kriteria String?  @db.Text // JSON metadata of criteria checklist
+  petugas_nama      String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  pasien            Pasien   @relation(fields: [id_pasien], references: [id], onDelete: Cascade)
+  antrean           Antrean? @relation(fields: [id_antrean], references: [id], onDelete: SetNull)
+}
+
+model DonorDarah {
+  id              String   @id @default(cuid())
+  no_donor        String   @unique
+  nama_donor      String
+  nik_donor       String
+  no_telp         String?
+  id_pasien_donor String?
+  golongan_darah  String
+  rhesus          String
+  tgl_donor       DateTime
+  jumlah_kantong  Int      @default(1)
+  no_kantong      String   @unique
+  tgl_kadaluarsa  DateTime
+  tensi_darah     String
+  berat_badan     Float
+  kadar_hb        Float
+  kesimpulan_fit  Boolean  @default(true)
+  catatan         String?  @db.Text
+  petugas_nama    String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pasienDonor     Pasien?  @relation(fields: [id_pasien_donor], references: [id], onDelete: SetNull)
+}
+
+model PenyerahanDarah {
+  id                 String   @id @default(cuid())
+  no_transaksi       String   @unique
+  id_pasien_penerima String
+  golongan_darah     String
+  rhesus             String
+  no_kantong         String
+  jumlah_kantong     Int      @default(1)
+  crossmatch_hasil   String
+  tgl_penyerahan     DateTime
+  status             String   @default("SELESAI")
+  dokter_pengirim    String
+  catatan            String?  @db.Text
+  petugas_nama       String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  pasienPenerima     Pasien   @relation(fields: [id_pasien_penerima], references: [id], onDelete: Cascade)
+}
+
+model BhpTransfusi {
+  id            String   @id @default(cuid())
+  nama_bhp      String
+  id_obat       String?
+  jumlah        Int
+  jenis_mutasi  String
+  no_referensi  String?
+  tanggal       DateTime @default(now())
+  petugas_nama  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  obat          Obat?    @relation(fields: [id_obat], references: [id], onDelete: SetNull)
+}
+
+model ArsipSurat {
+  id                 String        @id @default(cuid())
+  kode_arsip         String        @unique
+  nama_arsip         String
+  lokasi_penyimpanan String
+  deskripsi          String?       @db.Text
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  suratMasuks        SuratMasuk[]
+  suratKeluars       SuratKeluar[]
+}
+
+model SuratMasuk {
+  id                String      @id @default(cuid())
+  no_agenda         String      @unique
+  no_surat          String
+  pengirim          String
+  tgl_surat         DateTime
+  tgl_terima        DateTime
+  perihal           String
+  kategori          String
+  status            String      @default("BARU")
+  id_arsip          String?
+  disposisi_kepada  String?
+  catatan           String?     @db.Text
+  petugas_nama      String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  arsip             ArsipSurat? @relation(fields: [id_arsip], references: [id], onDelete: SetNull)
+}
+
+model SuratKeluar {
+  id            String      @id @default(cuid())
+  no_agenda     String      @unique
+  no_surat      String
+  penerima      String
+  tgl_surat     DateTime
+  perihal       String
+  kategori      String
+  status        String      @default("ARSIP")
+  id_arsip      String?
+  penandatangan String?
+  catatan       String?     @db.Text
+  petugas_nama  String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  arsip         ArsipSurat? @relation(fields: [id_arsip], references: [id], onDelete: SetNull)
+}
+
+model AnggotaPerpustakaan {
+  id             String   @id @default(cuid())
+  no_anggota     String   @unique
+  nama           String
+  tipe           String   // PEGAWAI, PASIEN, UMUM
+  id_pegawai     String?  @unique
+  id_pasien      String?  @unique
+  no_telp        String?
+  status_aktif   Boolean  @default(true)
+  tgl_gabung     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  pegawai        Pegawai? @relation(fields: [id_pegawai], references: [id], onDelete: SetNull)
+  pasien         Pasien?  @relation(fields: [id_pasien], references: [id], onDelete: SetNull)
+  peminjamans    PeminjamanPustaka[]
+}
+
+model KoleksiPustaka {
+  id             String   @id @default(cuid())
+  kode_koleksi   String   @unique
+  judul          String
+  pengarang      String
+  penerbit       String?
+  tahun_terbit   Int?
+  kategori       String   // BUKU, EBOOK, PENELITIAN
+  isbn_issn      String?
+  stok_tersedia  Int      @default(1)
+  lokasi_rak     String?
+  url_digital    String?
+  deskripsi      String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  peminjamans    PeminjamanPustaka[]
+}
+
+model InventarisPerpustakaan {
+  id             String   @id @default(cuid())
+  kode_inventaris String   @unique
+  nama_barang    String
+  kondisi        String   // BAIK, RUSAK
+  lokasi         String
+  jumlah         Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model PeminjamanPustaka {
+  id             String   @id @default(cuid())
+  id_anggota     String
+  id_koleksi     String
+  tgl_pinjam     DateTime @default(now())
+  tgl_kembali    DateTime?
+  status         String   @default("DIPINJAM") // DIPINJAM, KEMBALI, TERLAMBAT
+  petugas_nama   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  anggota        AnggotaPerpustakaan @relation(fields: [id_anggota], references: [id], onDelete: Cascade)
+  koleksi        KoleksiPustaka      @relation(fields: [id_koleksi], references: [id], onDelete: Cascade)
+}
+
+model AppSettings {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  value          String   @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model TrackerAplikasi {
+  id             String   @id @default(cuid())
+  username       String
+  role           String
+  action         String
+  details        String   @db.Text
+  ip_address     String?
+  createdAt      DateTime @default(now())
+}
+
+
+
